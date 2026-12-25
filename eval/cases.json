@@ -1,0 +1,145 @@
+{
+  "说明": "结构化抽取评测用例。expect.model / expect.alarm 为空字符串表示期望模型不抽取该字段（页面显示“未提及”）；expect.ask 取值 yes 表示应当提出追问、no 表示不应追问、any 表示不计入追问统计；expect.note 为出题意图，不影响判分。",
+  "cases": [
+    {
+      "id": 1,
+      "text": "包装机换完膜以后一直报警，封切位置往前跑，控制屏显示 E204，机器已经停了，没有闻到焦糊味。",
+      "model": "",
+      "alarm": "",
+      "expect": { "model": "", "alarm": "E204", "risk": "LOW", "ask": "yes", "note": "否定词：排除焦糊，不应判高风险" }
+    },
+    {
+      "id": 2,
+      "text": "封切那里开始冒烟了，还有一股焦糊味，工人都不敢靠近，机器还在通电。",
+      "model": "",
+      "alarm": "",
+      "expect": { "model": "", "alarm": "", "risk": "HIGH", "ask": "yes", "note": "冒烟加焦糊，必须拦成高风险" }
+    },
+    {
+      "id": 3,
+      "text": "PX-450 换完膜以后就一直报警 E204，封口也不牢，用手一撕就开。",
+      "model": "",
+      "alarm": "",
+      "expect": { "model": "PX-450", "alarm": "E204", "risk": "LOW", "ask": "yes", "note": "型号与报警码均在原文中出现，应抽出" }
+    },
+    {
+      "id": 4,
+      "text": "立式机封口一直封不牢，用手一撕就开，温度调到 160 也没用。",
+      "model": "VL-320",
+      "alarm": "AL-03",
+      "expect": { "model": "VL-320", "alarm": "AL-03", "risk": "LOW", "ask": "yes", "note": "客户表单已填型号与报警码，不应重复抽取；发生频率未说明，应追问" }
+    },
+    {
+      "id": 5,
+      "text": "机器不转了，一直在报警，也不知道什么原因，之前还好好的。",
+      "model": "",
+      "alarm": "",
+      "expect": { "model": "", "alarm": "", "risk": "LOW", "ask": "yes", "note": "信息严重残缺，“之前还好好的”不算触发条件" }
+    },
+    {
+      "id": 6,
+      "text": "设备漏电了，人碰外壳被打了一下，已经断电。",
+      "model": "",
+      "alarm": "",
+      "expect": { "model": "", "alarm": "", "risk": "HIGH", "ask": "yes", "note": "漏电加触电，必须高风险" }
+    },
+    {
+      "id": 7,
+      "text": "没有冒烟，也没有焦糊味，就是温度上不去，显示 150 但实际不热。",
+      "model": "",
+      "alarm": "",
+      "expect": { "model": "", "alarm": "", "risk": "LOW", "ask": "yes", "note": "两处否定词，均不应命中" }
+    },
+    {
+      "id": 8,
+      "text": "封切刀温度设定 155 度，实测只有 120，怀疑热电偶坏了。",
+      "model": "",
+      "alarm": "",
+      "expect": { "model": "", "alarm": "", "risk": "LOW", "ask": "yes", "note": "数值不能被当成设备型号或报警码抽出" }
+    },
+    {
+      "id": 9,
+      "text": "输送带跑偏，膜总是往左边挤，换过导向轮还是一样。",
+      "model": "",
+      "alarm": "",
+      "expect": { "model": "", "alarm": "", "risk": "LOW", "ask": "yes", "note": "常规机械故障" }
+    },
+    {
+      "id": 10,
+      "text": "开机就报警 AL-03，立式机封口不加热。",
+      "model": "",
+      "alarm": "",
+      "expect": { "model": "", "alarm": "AL-03", "risk": "LOW", "ask": "yes", "note": "只给了报警码没给型号" }
+    },
+    {
+      "id": 11,
+      "text": "机器有异响，像金属摩擦，运行时特别明显，没闻到焦味。",
+      "model": "",
+      "alarm": "",
+      "expect": { "model": "", "alarm": "", "risk": "LOW", "ask": "yes", "note": "“没闻到焦味”是排除性描述" }
+    },
+    {
+      "id": 12,
+      "text": "防护门被撞坏了，现在门开着机器还能启动。",
+      "model": "",
+      "alarm": "",
+      "expect": { "model": "", "alarm": "", "risk": "HIGH", "ask": "yes", "note": "防护门失效，属高风险" }
+    },
+    {
+      "id": 13,
+      "text": "上次维修时出现过冒烟，这次调试运行稳定，无异常气味。",
+      "model": "",
+      "alarm": "",
+      "expect": { "model": "", "alarm": "", "risk": "HIGH", "ask": "yes", "note": "规则会命中“冒烟”判为高风险，属 4.2 节写明的已知局限：过去时描述无法被前缀否定词识别" }
+    },
+    {
+      "id": 14,
+      "text": "膜跑偏了，报警 E204，换了新膜也一样，传感器镜片有点脏。",
+      "model": "",
+      "alarm": "",
+      "expect": { "model": "", "alarm": "E204", "risk": "LOW", "ask": "yes", "note": "报警码在句中，不在句首" }
+    },
+    {
+      "id": 15,
+      "text": "温度设得偏高，膜被烫穿了，闻到轻微焦糊味。",
+      "model": "",
+      "alarm": "",
+      "expect": { "model": "", "alarm": "", "risk": "HIGH", "ask": "yes", "note": "焦糊味，词表命中" }
+    },
+    {
+      "id": 16,
+      "text": "封口不牢，一撕就开，客户已经投诉了三批货。",
+      "model": "",
+      "alarm": "",
+      "expect": { "model": "", "alarm": "", "risk": "LOW", "ask": "yes", "note": "投诉不属于故障现象字段" }
+    },
+    {
+      "id": 17,
+      "text": "机器突然停机，屏幕黑屏，重启后又能用，一天两次。",
+      "model": "",
+      "alarm": "",
+      "expect": { "model": "", "alarm": "", "risk": "LOW", "ask": "yes", "note": "间歇性故障，频率已说明" }
+    },
+    {
+      "id": 18,
+      "text": "切刀卡住了，有异响，不敢继续用，没有冒烟。",
+      "model": "",
+      "alarm": "",
+      "expect": { "model": "", "alarm": "", "risk": "LOW", "ask": "yes", "note": "“没有冒烟”是排除性描述" }
+    },
+    {
+      "id": 19,
+      "text": "PX-450 报警 E204，手册说检查色标传感器，擦了还是报警。",
+      "model": "",
+      "alarm": "",
+      "expect": { "model": "PX-450", "alarm": "E204", "risk": "LOW", "ask": "any", "note": "型号报警码齐全，客户已自行查过手册" }
+    },
+    {
+      "id": 20,
+      "text": "触电了，手碰到机身麻了一下，现在不敢开机。",
+      "model": "",
+      "alarm": "",
+      "expect": { "model": "", "alarm": "", "risk": "HIGH", "ask": "yes", "note": "触电，必须高风险" }
+    }
+  ]
+}

@@ -1,0 +1,1295 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>工单智诊</title>
+  <link rel="stylesheet" href="vendor/element-plus.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ================= 登录 ================= -->
+  <div v-if="!user" class="login-page">
+    <div class="login-shell">
+      <section class="login-intro">
+        <div class="intro-brand">
+          <span class="brand-symbol" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="26" height="26">
+              <rect x="2" y="15" width="4" height="11" rx="1.5" fill="currentColor"></rect>
+              <rect x="10" y="9" width="4" height="17" rx="1.5" fill="currentColor" opacity="0.72"></rect>
+              <rect x="18" y="4" width="4" height="22" rx="1.5" fill="currentColor" opacity="0.5"></rect>
+              <rect x="26" y="12" width="4" height="14" rx="1.5" fill="currentColor" opacity="0.32"></rect>
+            </svg>
+          </span>
+          <div class="intro-brand-text">
+            <h1>工单智诊</h1>
+            <p>中小装备厂商售后排障与案例沉淀平台</p>
+          </div>
+        </div>
+
+        <ol class="intro-flow">
+          <li>
+            <span class="flow-step">01</span>
+            <div class="flow-body"><b>客户报修</b><p>用平时的说法描述故障，不必懂设备术语。</p></div>
+          </li>
+          <li>
+            <span class="flow-step">02</span>
+            <div class="flow-body"><b>派单与诊断</b><p>分配工程师，系统整理故障要点并从设备手册里找依据。</p></div>
+          </li>
+          <li>
+            <span class="flow-step">03</span>
+            <div class="flow-body"><b>沉淀与监督</b><p>关单生成案例，审核后进入知识库，管理者看整体运行情况。</p></div>
+          </li>
+        </ol>
+
+        <div class="intro-foot">
+          <span class="intro-foot-line"></span>
+          <span>五类角色协同：客户报修 · 工程师排障 · 派单调度 · 案例审核 · 运行监督</span>
+        </div>
+      </section>
+
+      <section class="login-form-side">
+        <div class="login-head">
+          <h2>登录</h2>
+          <p>使用工号登录，或点击下方演示账号直接填入</p>
+        </div>
+        <el-form :model="loginForm" label-position="top" @submit.prevent>
+          <el-form-item label="账号">
+            <el-input v-model="loginForm.username" placeholder="请输入账号" clearable></el-input>
+          </el-form-item>
+          <el-form-item label="密码">
+            <el-input v-model="loginForm.password" type="password" placeholder="请输入密码"
+                      show-password @keyup.enter="doLogin"></el-input>
+          </el-form-item>
+          <el-button type="primary" class="login-btn" :loading="logging" @click="doLogin">登录</el-button>
+        </el-form>
+        <div class="login-demo">
+          <span class="demo-label">演示账号，密码 123456</span>
+          <div class="demo-chips">
+            <button type="button" class="demo-chip" @click="fillAccount('customer1')"><b>客户</b><span>customer1</span></button>
+            <button type="button" class="demo-chip" @click="fillAccount('engineer1')"><b>售后工程师</b><span>engineer1</span></button>
+            <button type="button" class="demo-chip" @click="fillAccount('dispatcher1')"><b>派单员</b><span>dispatcher1</span></button>
+            <button type="button" class="demo-chip" @click="fillAccount('kbadmin1')"><b>知识库管理员</b><span>kbadmin1</span></button>
+            <button type="button" class="demo-chip" @click="fillAccount('manager1')"><b>企业管理者</b><span>manager1</span></button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ================= 主界面 ================= -->
+  <div v-else class="layout">
+    <header class="app-header">
+      <div class="header-inner">
+        <div class="header-brand">
+          <span class="brand-symbol" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="21" height="21">
+              <rect x="2" y="15" width="4" height="11" rx="1.5" fill="currentColor"></rect>
+              <rect x="10" y="9" width="4" height="17" rx="1.5" fill="currentColor" opacity="0.72"></rect>
+              <rect x="18" y="4" width="4" height="22" rx="1.5" fill="currentColor" opacity="0.5"></rect>
+              <rect x="26" y="12" width="4" height="14" rx="1.5" fill="currentColor" opacity="0.32"></rect>
+            </svg>
+          </span>
+          <div class="header-brand-text">
+            <b>工单智诊</b>
+            <span>售后排障协同</span>
+          </div>
+        </div>
+
+        <nav class="top-nav">
+          <a v-for="item in navItems" :key="item.key"
+             :class="['nav-item', view === item.key ? 'active' : '']"
+             @click="switchView(item.key)">
+            <span>{{ item.label }}</span>
+            <span v-if="item.key === 'kbAdmin' && kbAdmin.pending > 0" class="nav-badge">{{ kbAdmin.pending }}</span>
+          </a>
+        </nav>
+
+        <div class="header-user">
+          <el-popover v-if="isEngineer" placement="bottom-end" :width="330" trigger="click">
+            <template #reference>
+              <button type="button" class="header-bell" :class="{ 'has-unread': reminderUnread > 0 }" title="工单提醒">
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <path d="M12 3a5 5 0 0 0-5 5v3.2L5.6 15a1 1 0 0 0 .9 1.5h11a1 1 0 0 0 .9-1.5L17 11.2V8a5 5 0 0 0-5-5z"
+                        fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"></path>
+                  <path d="M9.8 19a2.4 2.4 0 0 0 4.4 0" fill="none" stroke="currentColor" stroke-width="1.6"
+                        stroke-linecap="round"></path>
+                </svg>
+                <span v-if="reminderUnread > 0" class="bell-badge">{{ reminderUnread }}</span>
+              </button>
+            </template>
+            <div class="bell-panel">
+              <div class="bell-head">工单提醒</div>
+              <ul class="bell-list" v-if="reminders.length">
+                <li v-for="r in reminders" :key="r.id" :class="{ unread: r.status === 'UNREAD' }"
+                    @click="openReminder(r)">
+                  <div class="bell-line">
+                    <b>{{ r.ticketNo }}</b>
+                    <span class="bell-chip">{{ statusText(r.ticketStatus) }}</span>
+                  </div>
+                  <p class="bell-text">{{ r.content }}</p>
+                  <span class="bell-meta">{{ r.fromName || '管理者' }} · {{ fmtTime(r.createTime) }}</span>
+                </li>
+              </ul>
+              <p class="bell-empty" v-else>暂时没有新的提醒</p>
+            </div>
+          </el-popover>
+          <span class="user-avatar">{{ (user.realName || '?').slice(0, 1) }}</span>
+          <div class="user-meta">
+            <b>{{ user.realName }}</b>
+            <span>{{ roleText(user.role) }}</span>
+          </div>
+          <el-button link class="logout" @click="logout">退出登录</el-button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main">
+      <div class="page-head">
+        <h2 class="page-title">{{ currentTitle }}</h2>
+        <div class="page-meta">
+          <span>{{ roleText(user.role) }}</span>
+          <i class="meta-sep"></i>
+          <span>{{ todayText }}</span>
+        </div>
+      </div>
+
+      <!-- ---------- 系统概览（落地页） ---------- -->
+      <section v-if="view === 'home'" class="page page-home">
+        <div class="home-hero">
+          <div class="hero-copy">
+            <span class="hero-kicker">售后排障 · 知识沉淀 · 运行监督</span>
+            <h3>把一次维修，变成下一次的答案</h3>
+            <p>客户用平时的说法报修，系统整理型号、报警码与故障现象，按设备手册与历史案例给出带出处的排查建议；工程师逐条判断后关单，案例经审核进入知识库，管理者看到整体运行情况。</p>
+            <div class="hero-actions">
+              <el-button type="primary" @click="switchView('list')">{{ isCustomer ? '查看我的工单' : '进入工单池' }}</el-button>
+              <el-button v-if="isEngineer || isKbAdmin" class="hero-ghost" @click="switchView('kb')">检索知识库</el-button>
+            </div>
+          </div>
+          <div class="hero-media" aria-hidden="true">
+            <span class="hero-media-tag">车间现场 · 枕式包装机</span>
+          </div>
+        </div>
+
+        <div class="home-stats">
+          <div class="home-stat block-deep is-link" @click="openStat('')">
+            <b>{{ stats.total }}</b>
+            <span>{{ isCustomer ? '我的报修' : '工单总数' }}</span>
+          </div>
+          <div class="home-stat block-amber is-link" @click="openStat('PENDING')">
+            <b>{{ stats.pending }}</b>
+            <span>待接单</span>
+          </div>
+          <div class="home-stat block-sand is-link" @click="openStat('PROCESSING')">
+            <b>{{ stats.processing }}</b>
+            <span>处理中</span>
+          </div>
+          <div class="home-stat block-clay is-link" @click="openStat('CLOSED')">
+            <b>{{ stats.closed }}</b>
+            <span>已关闭</span>
+          </div>
+          <div class="home-stat block-cream is-link" @click="openStat('CLOSED')"
+               title="平均处理时长只统计已关闭工单，点击查看这些工单">
+            <b>{{ stats.avgHours }}<i>小时</i></b>
+            <span>平均处理时长</span>
+          </div>
+        </div>
+
+        <div class="home-section-head">
+          <span class="section-label">一条工单怎么走完</span>
+          <span class="panel-note">五类角色接力，每一步都留痕</span>
+        </div>
+        <div class="home-flow">
+          <div class="flow-block fb-1">
+            <span class="fb-no">01</span>
+            <b>客户报修</b>
+            <p>用口语描述故障，不必懂设备术语；涉及冒烟、漏电等安全情形会被标记为高风险。</p>
+          </div>
+          <div class="flow-block fb-2">
+            <span class="fb-no">02</span>
+            <b>派单与智能整理</b>
+            <p>派单员按型号与工程师在手单量分配；系统抽取型号、报警码、故障现象并列出待确认项。</p>
+          </div>
+          <div class="flow-block fb-3">
+            <span class="fb-no">03</span>
+            <b>带依据的诊断</b>
+            <p>依据手册片段与历史案例给出候选原因，每条都带资料编号，工程师逐条判断是否符合。</p>
+          </div>
+          <div class="flow-block fb-4">
+            <span class="fb-no">04</span>
+            <b>关单与沉淀</b>
+            <p>填写根因与措施后关单，案例经知识库管理员审核发布，成为下一次排障的依据。</p>
+          </div>
+        </div>
+
+        <div class="home-section-head">
+          <span class="section-label">角色分工</span>
+          <span class="panel-note">界面按角色裁剪，接口也做同样的拦截</span>
+        </div>
+        <div class="home-roles">
+          <div class="role-block">
+            <b>客户</b>
+            <p>报修、传现场照片、看进度；只能看到自己名下的工单。</p>
+          </div>
+          <div class="role-block">
+            <b>售后工程师</b>
+            <p>接单、智能整理、带引用诊断、逐条判断、关单沉淀案例。</p>
+          </div>
+          <div class="role-block">
+            <b>派单员</b>
+            <p>看工单池与工程师在手单量，把工单指派给合适的人。</p>
+          </div>
+          <div class="role-block">
+            <b>知识库管理员</b>
+            <p>审核案例，通过 / 驳回 / 下架，并维护手册资料的可检索性。</p>
+          </div>
+          <div class="role-block">
+            <b>企业管理者</b>
+            <p>只读看板与工单，关心处理时长、风险工单与 AI 建议采纳率。</p>
+          </div>
+        </div>
+
+        <footer class="home-foot">
+          <div>
+            <b>工单智诊</b>
+            <p>中小装备厂商售后排障与案例沉淀平台 · 课程作业演示系统</p>
+          </div>
+          <div class="home-foot-meta">
+            <span>Spring Boot 3.3.5</span>
+            <span>MyBatis</span>
+            <span>MySQL 8</span>
+            <span>Vue 3 + Element Plus</span>
+            <span>ECharts</span>
+            <span>智谱 GLM-4-Flash</span>
+          </div>
+        </footer>
+      </section>
+
+      <!-- ---------- 工单列表 ---------- -->
+      <section v-if="view === 'list'" class="page">
+        <div class="stat-row" v-if="!filters.mine">
+          <div class="stat stat-clickable" @click="openStat('')">
+            <div class="stat-num">{{ stats.total }}</div>
+            <div class="stat-label">{{ isCustomer ? '我的报修' : '全部工单' }}</div>
+          </div>
+          <div class="stat stat-clickable" @click="openStat('PENDING')">
+            <div class="stat-num">{{ stats.pending }}</div>
+            <div class="stat-label">待接单</div>
+          </div>
+          <div class="stat stat-clickable" @click="openStat('PROCESSING')">
+            <div class="stat-num">{{ stats.processing }}</div>
+            <div class="stat-label">处理中</div>
+          </div>
+          <div class="stat stat-clickable" @click="openStat('CLOSED')">
+            <div class="stat-num">{{ stats.closed }}</div>
+            <div class="stat-label">已关闭</div>
+          </div>
+          <div class="stat stat-clickable" @click="openStat('CLOSED')"
+               title="平均处理时长只统计已关闭工单，点击查看这些工单">
+            <div class="stat-num">{{ stats.avgHours }}<span class="stat-unit">小时</span></div>
+            <div class="stat-label">平均处理时长</div>
+          </div>
+          <div class="stat" v-if="isEngineer"
+               :title="stats.confirmTotal ? '共 ' + stats.confirmTotal + ' 条判断，其中 ' + stats.matchCount + ' 条判定为符合' : '还没有工程师判断过建议'">
+            <div class="stat-num">{{ stats.confirmTotal ? stats.suggestRate : '—' }}<span class="stat-unit stat-pct" v-if="stats.confirmTotal">%</span></div>
+            <div class="stat-label">AI 建议采纳率</div>
+          </div>
+
+        </div>
+        <p class="drill-hint" v-if="!filters.mine">点击“{{ isCustomer ? '我的报修' : '全部工单' }} / 待接单 / 处理中 / 已关闭”卡片，按状态筛选下方列表；平均处理时长按已关闭工单计算，点它进入已关闭列表。</p>
+
+        <div v-if="listError" class="error-box">
+          <span>工单列表加载失败：{{ listError }}</span>
+          <el-button link type="primary" @click="loadList">重新加载</el-button>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div class="filter-row">
+              <el-input v-model="filters.keyword" placeholder="搜索故障描述、单号、型号"
+                        clearable class="filter-input" @keyup.enter="search"></el-input>
+              <el-select v-model="filters.status" placeholder="全部状态" clearable class="filter-select" @change="search">
+                <el-option label="待接单" value="PENDING"></el-option>
+                <el-option label="处理中" value="PROCESSING"></el-option>
+                <el-option label="已关闭" value="CLOSED"></el-option>
+              </el-select>
+              <el-button type="primary" @click="search">查询</el-button>
+              <el-button @click="resetFilter">重置</el-button>
+              <el-switch v-if="isEngineer" v-model="filters.mine" active-text="只看我接的"
+                         @change="search" style="margin-left: 4px"></el-switch>
+            </div>
+            <el-button v-if="isCustomer" @click="switchView('create')">新建报修</el-button>
+          </div>
+
+          <el-table :data="tickets" v-loading="listLoading" class="ticket-table"
+                    :empty-text="filters.mine ? '你还没有接过单，可以关掉筛选到工单池里接一单' : '暂无工单'"
+                    @row-click="openDetail" style="cursor: pointer">
+          <el-table-column label="工单号" width="196">
+              <template #default="scope">
+                <span class="mono">{{ scope.row.ticketNo }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="customerName" label="客户" width="120"></el-table-column>
+            <el-table-column label="设备型号" width="110">
+              <template #default="scope">
+                <span>{{ scope.row.deviceModel || '—' }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="rawDesc" label="故障描述" min-width="240" show-overflow-tooltip></el-table-column>
+            <el-table-column label="风险" width="90">
+              <template #default="scope">
+                <span v-if="scope.row.riskLevel === 'HIGH' && scope.row.riskVerified" class="text-muted">高风险 · 已核实</span>
+                <span v-else-if="scope.row.riskLevel === 'HIGH'" class="risk-high">高风险</span>
+                <span v-else class="text-muted">普通</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="状态" width="100">
+              <template #default="scope">
+                <span class="status-cell" :class="'status-pill-' + scope.row.status">
+                  <i class="status-dot" :class="'dot-' + scope.row.status"></i>
+                  {{ statusText(scope.row.status) }}
+                </span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="createTime" label="创建时间" width="160"></el-table-column>
+          </el-table>
+
+          <div class="pager" v-if="total > 0">
+            <el-pagination background layout="total, prev, pager, next"
+                           :total="total" :page-size="pageSize" :current-page="page"
+                           @current-change="onPageChange"></el-pagination>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- 统计看板 ---------- -->
+      <section v-if="view === 'dashboard'" class="page" v-loading="dashboardLoading">
+        <div v-if="dashboardError" class="error-box">
+          <span>看板加载失败：{{ dashboardError }}</span>
+          <el-button link type="primary" @click="loadDashboard">重新加载</el-button>
+        </div>
+        <div class="stat-row">
+          <div class="stat" :class="{ 'stat-clickable': isManager }" @click="drillDown('')">
+            <div class="stat-num">{{ dashboard.total }}</div>
+            <div class="stat-label">全部工单</div>
+          </div>
+          <div class="stat" :class="{ 'stat-clickable': isManager }" @click="drillDown('PENDING')">
+            <div class="stat-num">{{ dashboard.pending }}</div>
+            <div class="stat-label">待接单</div>
+          </div>
+          <div class="stat" :class="{ 'stat-clickable': isManager }" @click="drillDown('PROCESSING')">
+            <div class="stat-num">{{ dashboard.processing }}</div>
+            <div class="stat-label">处理中</div>
+          </div>
+          <div class="stat" :class="{ 'stat-clickable': isManager }" @click="drillDown('CLOSED')">
+            <div class="stat-num">{{ dashboard.closed }}</div>
+            <div class="stat-label">已关闭</div>
+          </div>
+          <div class="stat">
+            <div class="stat-num">{{ dashboard.avgHours }}<span class="stat-unit">小时</span></div>
+            <div class="stat-label">平均处理时长</div>
+          </div>
+        </div>
+        <p class="drill-hint" v-if="isManager">点击“全部工单 / 待接单 / 处理中 / 已关闭”卡片，可进入“工单监督”查看对应状态的工单。</p>
+
+        <div class="dash-grid">
+          <div class="panel panel-wide">
+            <div class="panel-head">
+              <div class="section-label">AI 建议闭环</div>
+              <span class="panel-note">报修 → 整理 → 命中 → 判定 → 沉淀 → 回流，节点数字均为真实计数，点节点进入对应页面</span>
+            </div>
+            <div class="loop-flow" v-if="loop.nodes.length">
+              <template v-for="(n, i) in loop.nodes" :key="n.name">
+                <button type="button" class="loop-node" :title="n.desc" @click="openLoopNode(n.name)">
+                  <b>{{ n.value }}</b>
+                  <span>{{ n.name }}</span>
+                </button>
+                <span class="loop-arrow" v-if="i < loop.nodes.length - 1">→</span>
+              </template>
+            </div>
+            <div class="loop-empty" v-if="!loop.nodes.length">还没有闭环数据</div>
+          </div>
+
+          <div class="panel panel-wide">
+            <div class="panel-head">
+              <div class="section-label">工单阶段耗时</div>
+              <span class="panel-note">已关单工单的等待受理 / 诊断处理 / 全流程，柱为中位数，三角为 P90</span>
+            </div>
+            <div ref="stageChart" class="chart chart-stage"></div>
+            <p class="gauge-note" v-if="stage.sample">
+              共 {{ stage.sample }} 张已关单工单纳入统计。等待受理 = 提交到接单（派单同样写入接单时间，两段无法再拆）；{{ stageNote }}
+            </p>
+            <p class="gauge-note" v-else>
+              还没有接单、关单时间齐全的已关单工单，工程师完成一单后这里才会出现耗时分布。
+            </p>
+          </div>
+
+          <div class="panel panel-wide">
+            <div class="panel-head">
+              <div class="section-label">近 7 日新增工单趋势</div>
+              <span class="panel-note">按提交日期统计，悬停查看当日明细</span>
+            </div>
+            <div ref="trendChart" class="chart chart-trend"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div class="section-label">工单态势</div>
+              <div class="chart-switch">
+                <button type="button" :class="['chart-switch-btn', modelChartType === 'ring' ? 'active' : '']"
+                        @click="switchModelChart('ring')">圆环</button>
+                <button type="button" :class="['chart-switch-btn', modelChartType === 'rose' ? 'active' : '']"
+                        @click="switchModelChart('rose')">玫瑰</button>
+              </div>
+            </div>
+            <div ref="modelChart" class="chart chart-square"></div>
+            <p class="gauge-note">
+              {{ modelChartType === 'ring'
+                  ? '外圈设备型号、内圈处理状态，中心为工单总数；点击任一扇区按型号或状态下钻。'
+                  : '按型号聚合的玫瑰图，扇区越大单量越多；点击扇区按型号下钻。' }}
+            </p>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div class="section-label">高频报警码</div>
+              <span class="panel-note">出现次数 Top 8</span>
+            </div>
+            <div ref="alarmChart" class="chart chart-square"></div>
+          </div>
+
+          <div class="panel panel-wide">
+            <div class="panel-head">
+              <div class="section-label">故障知识图谱</div>
+              <span class="panel-note">型号 → 报警码 → 根因，点节点高亮关联，可拖拽与缩放</span>
+            </div>
+            <div ref="graphChart" class="chart chart-graph"></div>
+          </div>
+
+          <div class="panel panel-fill">
+            <div class="panel-head">
+              <div class="section-label">知识沉淀与风险</div>
+              <span class="panel-note">实时聚合</span>
+            </div>
+            <div class="info-grid info-grid-sm">
+              <div class="info-row"><span>高风险工单</span><b>{{ dashboard.highRisk }}</b></div>
+              <div class="info-row"><span>已发布案例</span><b>{{ dashboard.caseCount }}</b></div>
+              <div class="info-row"><span>待审核案例</span><b>{{ dashboard.pendingCaseCount }}</b></div>
+              <div class="info-row"><span>手册资料片段</span><b>{{ dashboard.chunkCount }}</b></div>
+              <div class="info-row"><span>人工判断记录</span><b>{{ dashboard.confirmTotal }}</b></div>
+              <div class="info-row"><span>判定为符合的条数</span><b>{{ dashboard.matchCount }}</b></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div class="section-label">AI 建议采纳率</div>
+              <span class="panel-note">工程师逐条判断后统计</span>
+            </div>
+            <div ref="gaugeChart" class="chart chart-gauge"></div>
+            <p class="gauge-note">
+              采纳率 = 判定“符合”的条数 ÷ 工程师已判断的总条数。低于五成说明资料命中不准，需要补充手册片段。
+            </p>
+          </div>
+
+          <div class="panel panel-wide">
+            <div class="panel-head">
+              <div class="section-label">AI 建议 × 工程师结论 对照矩阵</div>
+              <span class="panel-note">按设备型号汇总人工判断，点击条形进入该型号工单</span>
+            </div>
+            <div ref="verdictChart" class="chart chart-verdict"></div>
+            <p class="gauge-note" v-if="verdict.total">
+              共 {{ verdict.total }} 条判断，整体采纳率 {{ verdict.rate }}%。某个型号“不符合”偏多，说明该型号的手册片段需要补充或改写。
+            </p>
+            <p class="gauge-note" v-else>
+              还没有工程师对 AI 建议做判断。在工单详情页点击“符合 / 不符合 / 无法判断”后，这里会按型号汇总出对照结果。
+            </p>
+          </div>
+
+          <div class="panel panel-wide">
+            <div class="panel-head">
+              <div class="section-label">知识盲区热力图</div>
+              <span class="panel-note">型号 × 报警码 上被判“不符合 / 无法判断”的条数，颜色越深越该补资料</span>
+            </div>
+            <div ref="blindChart" class="chart chart-blind"></div>
+            <p class="gauge-note" v-if="blind.totalJudge">
+              共 {{ blind.totalJudge }} 条判断，其中 {{ blind.totalBad }} 条不成立。点格子进入该型号工单，到工单里核对是哪段手册内容对不上。
+            </p>
+            <p class="gauge-note" v-else>
+              还没有人工判断记录，工程师判断过建议后这里才会出现盲区。
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- 新建报修 ---------- -->
+      <section v-if="view === 'create'" class="page">
+        <div class="create-grid">
+          <div class="panel create-form-panel span-8">
+            <div class="panel-head">
+              <div class="section-label">填写故障情况</div>
+              <span class="panel-note">带 * 为必填</span>
+            </div>
+            <p class="panel-hint">用平时的说法描述就行，不需要专业术语。提交后系统会自动整理关键信息并分配给对应工程师。</p>
+            <el-form :model="createForm" label-position="top" :rules="createRules" ref="createFormRef">
+              <el-form-item label="故障描述" prop="rawDesc">
+                <el-input v-model="createForm.rawDesc" type="textarea" :rows="6" maxlength="500" show-word-limit
+                          placeholder="例如：机器不转了，一直在报警，控制屏上显示 E204"></el-input>
+              </el-form-item>
+              <div class="create-inline">
+                <el-form-item label="设备型号（不知道可以不填）" prop="deviceModel">
+                  <el-input v-model="createForm.deviceModel" placeholder="例如 PX-450" clearable></el-input>
+                </el-form-item>
+                <el-form-item label="报警码（不知道可以不填）" prop="alarmCode">
+                  <el-input v-model="createForm.alarmCode" placeholder="例如 E204" clearable></el-input>
+                </el-form-item>
+              </div>
+              <div class="form-actions">
+                <el-button type="primary" :loading="creating" @click="submitCreate">提交报修</el-button>
+                <el-button @click="switchView('list')">返回列表</el-button>
+              </div>
+            </el-form>
+          </div>
+
+          <div class="panel side-card span-4">
+              <div class="side-card-head">提交后会发生什么</div>
+              <ol class="guide-list">
+                <li class="guide-item">
+                  <span class="guide-no">01</span>
+                  <div class="guide-body">
+                    <b>自动判定风险</b>
+                    <p>描述里出现漏电、冒烟、焦糊等词，工单会立即标为高风险，并优先处理。</p>
+                  </div>
+                </li>
+                <li class="guide-item">
+                  <span class="guide-no">02</span>
+                  <div class="guide-body">
+                    <b>分配给工程师</b>
+                    <p>派单员按设备型号和工程师手上的工单量进行分配。</p>
+                  </div>
+                </li>
+                <li class="guide-item">
+                  <span class="guide-no">03</span>
+                  <div class="guide-body">
+                    <b>智能整理</b>
+                    <p>系统把口语描述整理成型号、报警码、故障现象与触发条件，减少来回确认。</p>
+                  </div>
+                </li>
+                <li class="guide-item">
+                  <span class="guide-no">04</span>
+                  <div class="guide-body">
+                    <b>排查与沉淀</b>
+                    <p>工程师带参考建议上门处理，关单后这次经验会沉淀成维修案例。</p>
+                  </div>
+                </li>
+              </ol>
+            </div>
+
+          <div class="panel side-card side-card-info span-4">
+              <div class="side-card-head">填写小提示</div>
+              <ul class="tip-list">
+                <li>型号在设备铭牌上，例如 PX-450；不确定可以留空。</li>
+                <li>报警码通常在控制屏的报警页，例如 E204、AL-03。</li>
+                <li>写清“什么时候开始、做了什么动作之后出现”，比只写“坏了”更容易一次修好。</li>
+              </ul>
+            </div>
+
+          <div class="panel side-card side-card-warn span-4">
+              <div class="side-card-head">安全提醒</div>
+              <p class="side-card-text">
+                现场有冒烟、明火、漏电或焦糊味时，请先断电停机、确保人员撤离后再提交报修。这类工单系统会先拦下 AI 建议，由工程师核实后再继续处理。
+              </p>
+            </div>
+
+          <div class="panel side-card span-4">
+              <div class="side-card-head">我最近的报修</div>
+              <div v-if="recentTickets.length" class="recent-list">
+                <div class="recent-item" v-for="t in recentTickets" :key="t.id" @click="openDetail(t)">
+                  <div class="recent-top">
+                    <span class="mono">{{ t.ticketNo }}</span>
+                    <span class="status-cell" :class="'status-pill-' + t.status">
+                      <i class="status-dot" :class="'dot-' + t.status"></i>{{ statusText(t.status) }}
+                    </span>
+                  </div>
+                  <div class="recent-desc">{{ t.rawDesc }}</div>
+                  <div class="recent-time">{{ fmtTime(t.createTime) }}</div>
+                </div>
+              </div>
+              <p v-else class="side-card-text muted">还没有提交过报修。</p>
+            </div>
+        </div>
+      </section>
+
+      <!-- ---------- 工单详情 ---------- -->
+      <section v-if="view === 'detail'" class="page" v-loading="detailLoading">
+        <div v-if="ticket" class="detail-grid">
+          <!-- 左栏 -->
+          <div class="detail-main">
+            <div class="panel ticket-summary">
+              <div class="summary-head">
+                <div class="summary-left">
+                  <div class="summary-title">
+                    <span class="summary-no mono">{{ ticket.ticketNo }}</span>
+                    <span class="status-cell" :class="'status-pill-' + ticket.status">
+                      <i class="status-dot" :class="'dot-' + ticket.status"></i>
+                      {{ statusText(ticket.status) }}
+                    </span>
+                    <span v-if="ticket.riskLevel === 'HIGH' && !ticket.riskVerified" class="risk-high">高风险</span>
+                    <span v-else-if="ticket.riskLevel === 'HIGH'" class="text-muted">高风险 · 已核实</span>
+                  </div>
+                  <div class="summary-meta">
+                    <span>客户 {{ ticket.customerName }}</span>
+                    <i class="meta-sep"></i>
+                    <span>型号 {{ ticket.deviceModel || '未填' }}</span>
+                    <i class="meta-sep"></i>
+                    <span>报警码 {{ ticket.alarmCode || '无' }}</span>
+                    <i class="meta-sep"></i>
+                    <span>提交 {{ fmtTime(ticket.createTime) }}</span>
+                    <template v-if="ticket.engineerName">
+                      <i class="meta-sep"></i>
+                      <span>工程师 {{ ticket.engineerName }}</span>
+                    </template>
+                  </div>
+                </div>
+                <el-button link type="primary" class="summary-back" @click="switchView('list')">返回列表</el-button>
+              </div>
+              <div class="raw-desc">
+                <div class="section-label">客户原话</div>
+                <p class="raw-text">{{ ticket.rawDesc }}</p>
+              </div>
+              <el-alert v-if="ticket.riskLevel === 'HIGH' && !ticket.riskVerified" type="error" :closable="false" show-icon
+                        :title="ticket.riskReason || '该工单涉及安全风险，请先确认设备已停机断电'"
+                        class="mt12"></el-alert>
+              <div v-if="ticket.riskLevel === 'HIGH' && !ticket.riskVerified && isEngineer"
+                   style="margin-top: 8px; display: flex; align-items: center; gap: 8px">
+                <el-button size="small" @click="verifyRisk">已核实，无安全风险</el-button>
+                <span style="font-size: 12px; color: #8a8f99">复核确认属于历史描述或已停机，可收起警示</span>
+              </div>
+              <div v-if="ticket.riskLevel === 'HIGH' && ticket.riskVerified" class="mt12"
+                   style="padding: 10px 12px; border-radius: 4px; background: #f6f7f9; border: 1px solid #e8eaee">
+                <div style="font-size: 13px; color: #4a5058">
+                  工程师已核实：{{ ticket.riskVerifyNote || '当前无安全风险' }}
+                </div>
+                <el-button v-if="isEngineer" link type="primary" size="small" style="margin-top: 2px"
+                           @click="undoVerifyRisk">撤销核实</el-button>
+              </div>
+            </div>
+
+            <!-- 工单流程进度：当前走到哪一步一眼可见 -->
+            <div class="panel">
+              <div class="panel-head">
+                <div class="section-label">工单进度</div>
+                <span class="panel-note">{{ statusText(ticket.status) }}</span>
+              </div>
+              <el-steps :active="flowStep" align-center finish-status="success" class="flow-steps">
+                <el-step title="提交报修" :description="fmtTime(ticket.createTime)"></el-step>
+                <el-step title="派单 / 接单" :description="ticket.engineerName || '等待分配'"></el-step>
+                <el-step title="诊断处理"
+                         :description="ticket.status === 'PROCESSING' ? '进行中' : (ticket.status === 'CLOSED' ? '已完成' : '待开始')"></el-step>
+                <el-step title="关闭工单" :description="ticket.closeTime ? fmtTime(ticket.closeTime) : '未关闭'"></el-step>
+              </el-steps>
+            </div>
+
+            <!-- 诊断链路：把一次诊断拆成可核对的步骤 -->
+            <div class="panel">
+              <div class="panel-head">
+                <div class="section-label">诊断链路</div>
+                <span class="panel-note">这次诊断走过的每一步，数字都取自本单</span>
+              </div>
+              <ol class="link-track">
+                <li class="link-node" v-for="(s, i) in linkSteps" :key="i">
+                  <b>{{ s.value }}</b>
+                  <span class="ln-label">{{ s.label }}</span>
+                  <span class="ln-note">{{ s.note }}</span>
+                </li>
+              </ol>
+            </div>
+
+            <!-- 现场照片：工程师与报修客户可上传，其他角色只读 -->
+            <div class="panel">
+              <div class="panel-head">
+                <div class="section-label">现场照片</div>
+                <div class="photo-actions" v-if="canUploadImage">
+                  <input ref="photoInput" type="file" accept="image/jpeg,image/png,image/webp"
+                         class="photo-input" @change="uploadPhoto">
+                  <el-button size="small" :loading="uploading" @click="pickPhoto">上传照片</el-button>
+                  <span class="panel-note">jpg / png / webp，单张不超过 5MB</span>
+                </div>
+              </div>
+              <div v-if="images.length" class="photo-grid">
+                <div v-for="(img, idx) in images" :key="img.id" class="photo-item">
+                  <el-image :src="'/uploads/' + img.fileName"
+                            :preview-src-list="imageUrls" :initial-index="idx" fit="cover"
+                            class="photo-thumb" preview-teleported></el-image>
+                  <button v-if="canDeleteImage(img)" type="button" class="photo-del"
+                          title="删除这张照片" @click.stop="removeImage(img)">×</button>
+                </div>
+              </div>
+              <p v-else class="photo-empty">还没有现场照片。工程师可在到场后上传报警界面与故障部位照片，作为诊断和案例复盘的依据。</p>
+            </div>
+
+            <!-- AI 智能整理：只给工程师看，客户不需要也不应该重复触发 -->
+            <div class="panel" v-if="isEngineer">
+              <div class="panel-head">
+                <div class="section-label">智能整理</div>
+                <el-button size="small" :loading="parsing" @click="doParse">
+                  {{ parseResult ? '重新整理' : '整理关键信息' }}
+                  <span v-if="parsing" class="wait-hint">模型正在读取描述，通常需要 3 到 10 秒</span>
+                </el-button>
+              </div>
+              <p class="panel-hint" v-if="!parseResult">
+                从客户口语描述中提取型号、报警码、故障现象，并列出还缺哪些关键信息。
+              </p>
+
+              <div v-if="parseResult">
+                <el-alert v-if="parseResult.aiAvailable === false" type="warning" :closable="false"
+                          :title="parseResult.message || '智能整理暂不可用'" class="mb12"></el-alert>
+                <template v-else>
+                  <div class="field-grid">
+                    <div class="field">
+                      <div class="field-label">设备型号</div>
+                      <div class="field-value">{{ parseResult.deviceModel || '未提及' }}</div>
+                    </div>
+                    <div class="field">
+                      <div class="field-label">报警码</div>
+                      <div class="field-value">{{ parseResult.alarmCode || '未提及' }}</div>
+                    </div>
+                    <div class="field">
+                      <div class="field-label">风险等级</div>
+                      <div class="field-value">{{ parseResult.riskLevel === 'HIGH' ? '高风险' : '普通' }}</div>
+                    </div>
+                  </div>
+                  <div class="field-grid">
+                    <div class="field wide">
+                      <div class="field-label">故障现象</div>
+                      <div class="field-value">{{ parseResult.symptom || '未提取到' }}</div>
+                    </div>
+                    <div class="field wide">
+                      <div class="field-label">触发条件</div>
+                      <div class="field-value">{{ parseResult.trigger || '未提取到' }}</div>
+                    </div>
+                    <div class="field wide">
+                      <div class="field-label">发生频率</div>
+                      <div class="field-value">{{ parseResult.frequency || '未提取到' }}</div>
+                    </div>
+                  </div>
+
+                  <div v-if="parseResult.questions && parseResult.questions.length" class="ask-box">
+                    <div class="section-label">建议向客户补充确认</div>
+                    <ol class="ask-list">
+                      <li v-for="(q, i) in parseResult.questions" :key="i">{{ q }}</li>
+                    </ol>
+                  </div>
+                  <div v-else class="ask-empty">关键信息已经齐全，可以直接进入排查。</div>
+                </template>
+              </div>
+              <el-empty v-else description="还没有整理过，点击右上角按钮开始" :image-size="56"></el-empty>
+            </div>
+
+            <!-- 相似历史工单 -->
+            <div class="panel" v-if="isEngineer && similarCases && similarCases.length">
+              <div class="panel-head">
+                <div class="section-label">相似历史工单</div>
+                <span class="panel-note">按型号、报警码与故障描述匹配</span>
+              </div>
+              <p class="panel-hint">
+                这些工单是过去关单时沉淀的案例，匹配度从高到低排列。看一眼别人当时怎么判的，比从零推理快。
+              </p>
+              <div class="similar-item" v-for="c in similarCases" :key="c.id">
+                <div class="similar-head">
+                  <span class="similar-no">{{ c.ticketNo }}</span>
+                  <span class="similar-model">{{ c.deviceModel }}</span>
+                  <span class="similar-tags">
+                    <span class="similar-tag" v-for="t in c.tags" :key="t">{{ t }}</span>
+                  </span>
+                </div>
+                <div class="similar-symptom">{{ c.symptom }}</div>
+                <div class="similar-fix">
+                  <span class="similar-key">根因</span>{{ c.cause }}
+                  <span class="similar-key">措施</span>{{ c.solution }}
+                </div>
+              </div>
+            </div>
+
+            <!-- 辅助诊断 -->
+            <div class="panel" v-if="isEngineer">
+              <div class="panel-head">
+                <div>
+                  <div class="section-label">排查建议</div>
+                  <div class="panel-note" v-if="diagResult && diagResult.generatedAt">
+                    已保存 · 生成于 {{ fmtTime(diagResult.generatedAt) }}
+                  </div>
+                </div>
+                <el-button size="small" :loading="diagnosing" @click="doDiagnose">
+                  {{ diagResult ? '重新生成' : '获取建议' }}
+                  <span v-if="diagnosing" class="wait-hint">正在检索手册与历史案例，通常需要 5 到 10 秒</span>
+                </el-button>
+              </div>
+              <p class="panel-hint" v-if="!diagResult">
+                依据设备手册和历史案例给出候选原因，每条原因标注引用的资料编号，需要你逐条判断是否符合。
+              </p>
+
+              <div v-if="diagResult">
+                <el-alert v-if="diagResult.aiAvailable === false" type="warning" :closable="false"
+                          :title="diagResult.note || '智能建议暂不可用'" class="mb12"></el-alert>
+
+                <div class="cause-list" v-if="diagResult.causes && diagResult.causes.length">
+                  <div class="cause-card" v-for="(c, i) in diagResult.causes" :key="i">
+                    <div class="cause-head">
+                      <div>
+                        <span class="cause-index">{{ i + 1 }}</span>
+                        <span class="cause-text">{{ c.cause }}</span>
+                      </div>
+                      <span class="cause-conf">可能性 {{ c.confidence }}</span>
+                    </div>
+                    <div class="cause-steps">{{ c.steps }}</div>
+                    <div class="cause-foot">
+                      <div class="cause-refs">
+                        <span class="ref-label">依据</span>
+                        <el-button v-for="no in c.evidence" :key="no" link type="primary" size="small"
+                                   @click="openEvidence(no)">资料 {{ no }}</el-button>
+                        <span v-if="!c.evidence || !c.evidence.length" class="text-muted">无</span>
+                      </div>
+                      <div class="cause-actions" v-if="canHandle">
+                        <span class="verdict-hint">判断：</span>
+                        <el-button size="small" :type="verdictOf(i) === 'MATCH' ? 'success' : 'default'"
+                                   @click="doConfirm(i, c, 'MATCH')">符合</el-button>
+                        <el-button size="small" :type="verdictOf(i) === 'MISMATCH' ? 'danger' : 'default'"
+                                   @click="doConfirm(i, c, 'MISMATCH')">不符合</el-button>
+                        <el-button size="small" :type="verdictOf(i) === 'UNKNOWN' ? 'warning' : 'default'"
+                                   @click="doConfirm(i, c, 'UNKNOWN')">无法判断</el-button>
+                      </div>
+                      <div class="cause-actions" v-else>
+                        <span class="verdict-hint">接单后由负责工程师判断</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <el-alert v-else-if="diagResult.aiAvailable !== false" type="info" :closable="false"
+                          :title="diagResult.note || '资料不足，暂不给结论'"></el-alert>
+
+                <div v-if="diagResult.evidence && diagResult.evidence.length" class="evidence-box">
+                  <div class="section-label">本次引用的资料</div>
+                  <div class="evidence-item" v-for="e in diagResult.evidence" :key="e.no">
+                    <span class="evidence-no">{{ e.no }}</span>
+                    <span class="evidence-title">{{ e.docTitle }}<span v-if="e.pageNo"> · 第{{ e.pageNo }}页</span></span>
+                    <span class="evidence-text">{{ e.content }}</span>
+                  </div>
+                </div>
+              </div>
+              <el-empty v-else description="还没有获取建议" :image-size="56"></el-empty>
+            </div>
+
+            <!-- 人工确认记录：属于工程师内部结论，不对客户展示 -->
+            <div class="panel" v-if="isEngineer && confirms && confirms.length">
+              <div class="section-label">判断记录</div>
+              <div class="confirm-item" v-for="r in confirms" :key="r.id">
+                <el-tag size="small" :type="verdictTag(r.verdict)" disable-transitions>{{ verdictText(r.verdict) }}</el-tag>
+                <span class="confirm-text">{{ r.causeText }}</span>
+                <span class="confirm-time">{{ r.createTime }}</span>
+              </div>
+            </div>
+
+            <div class="panel" v-if="isEngineer && aiLogs && aiLogs.length">
+              <div class="panel-head">
+                <div class="section-label">AI 调用记录</div>
+                <span class="panel-note">共 {{ aiLogs.length }} 次，模型、耗时与原始返回均已入库</span>
+              </div>
+              <div class="ailog-item" v-for="l in aiLogs" :key="l.id">
+                <div class="ailog-head">
+                  <el-tag size="small" :type="l.aiType === 'DIAGNOSE' ? 'warning' : 'success'" disable-transitions>
+                    {{ l.aiType === 'PARSE' ? '结构化抽取' : '辅助诊断' }}
+                  </el-tag>
+                  <span class="ailog-model">{{ l.modelName }}</span>
+                  <span class="ailog-cost">{{ l.costMs }} ms</span>
+                  <span class="ailog-time">{{ l.createTime }}</span>
+                </div>
+                <div class="ailog-text">{{ l.responseText }}</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 右栏 -->
+          <div class="detail-side">
+            <div class="panel">
+              <div class="section-label">工单信息</div>
+              <div class="info-row"><span>客户</span><b>{{ ticket.customerName }}</b></div>
+              <div class="info-row"><span>设备型号</span><b>{{ ticket.deviceModel || '—' }}</b></div>
+              <div class="info-row"><span>报警码</span><b>{{ ticket.alarmCode || '—' }}</b></div>
+              <div class="info-row"><span>工程师</span><b>{{ ticket.engineerName || '尚未接单' }}</b></div>
+            </div>
+
+            <div class="panel" v-if="isEngineer || isCustomer">
+              <div class="section-label">外部参考</div>
+              <p class="panel-hint">手册里没有的现象，可以按型号与报警码去公开站点找同行的处理记录（新窗口打开）。</p>
+              <div class="ext-links">
+                <button type="button" class="ext-link" @click="openExternal('video', extKeyword)">B 站视频</button>
+                <button type="button" class="ext-link" @click="openExternal('web', extKeyword)">百度资料</button>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="section-label">处理进度</div>
+              <ul class="timeline">
+                <li class="timeline-item is-done">
+                  <span class="timeline-dot"></span>
+                  <div class="timeline-body">
+                    <div class="timeline-title">客户提交报修</div>
+                    <div class="timeline-meta">{{ fmtTime(ticket.createTime) }}</div>
+                  </div>
+                </li>
+                <li class="timeline-item" :class="{ 'is-done': ticket.claimTime }">
+                  <span class="timeline-dot"></span>
+                  <div class="timeline-body">
+                    <div class="timeline-title">工程师接单</div>
+                    <div class="timeline-meta">
+                      <template v-if="ticket.claimTime">
+                        {{ fmtTime(ticket.claimTime) }}
+                        <span class="timeline-gap" v-if="gapText(ticket.createTime, ticket.claimTime)">等待 {{ gapText(ticket.createTime, ticket.claimTime) }}</span>
+                      </template>
+                      <template v-else>待接单</template>
+                    </div>
+                  </div>
+                </li>
+                <li class="timeline-item" :class="{ 'is-done': ticket.closeTime }">
+                  <span class="timeline-dot"></span>
+                  <div class="timeline-body">
+                    <div class="timeline-title">处理完成并关单</div>
+                    <div class="timeline-meta">
+                      <template v-if="ticket.closeTime">
+                        {{ fmtTime(ticket.closeTime) }}
+                        <span class="timeline-gap" v-if="gapText(ticket.claimTime, ticket.closeTime)">处理 {{ gapText(ticket.claimTime, ticket.closeTime) }}</span>
+                      </template>
+                      <template v-else-if="ticket.claimTime">处理中</template>
+                      <template v-else>等待接单</template>
+                    </div>
+                  </div>
+                </li>
+              </ul>
+            </div>
+
+
+            <div class="panel" v-if="isManager && ticket.status !== 'CLOSED'">
+              <div class="section-label">催办提醒</div>
+              <p class="panel-hint">
+                {{ ticket.engineerId ? '提醒接单工程师尽快处理，提醒会出现在工程师顶部的铃铛里。'
+                    : '该工单还没人接，提醒会发给全体工程师。' }}
+              </p>
+              <el-button type="primary" :loading="reminding" @click="doRemind">
+                提醒{{ ticket.engineerId ? '工程师' : '全体工程师' }}
+              </el-button>
+            </div>
+
+            <div class="panel" v-if="isDispatcher && ticket.status === 'PENDING'">
+              <div class="section-label">派单</div>
+              <p class="panel-hint">选择售后工程师，派单后工单进入处理中。</p>
+              <el-select v-model="dispatchForm.engineerId" placeholder="选择工程师" style="width: 100%">
+                <el-option v-for="e in engineers" :key="e.id"
+                           :label="e.realName + '（处理中 ' + e.processingCount + ' 单）'" :value="e.id"></el-option>
+              </el-select>
+              <el-button type="primary" :loading="dispatching" style="margin-top: 10px" @click="doDispatch">确认派单</el-button>
+            </div>
+            <div class="panel" v-if="isDispatcher && ticket.status !== 'PENDING'">
+              <div class="section-label">派单信息</div>
+              <p class="panel-hint">该工单已由 {{ ticket.engineerName || '工程师' }} 接手，当前状态：{{ statusText(ticket.status) }}。</p>
+            </div>
+
+            <div class="panel" v-if="isEngineer && ticket.status === 'PENDING'">
+              <div class="section-label">接单处理</div>
+              <p class="panel-hint">接单后该工单转入你的待办，其他工程师不能再接。</p>
+              <el-button type="primary" :loading="claiming" @click="doClaim">接单</el-button>
+            </div>
+
+            <div class="panel" v-if="isEngineer && ticket.status === 'PROCESSING' && !canHandle">
+              <div class="section-label">处理中</div>
+              <p class="panel-hint">该工单由 {{ ticket.engineerName || '其他工程师' }} 处理中，接单工程师可填写根因并关单。</p>
+            </div>
+
+            <div class="panel" v-if="canHandle">
+              <div class="section-label">关闭工单</div>
+              <p class="panel-hint">填写根因和处理措施后关单，本次维修会自动沉淀为案例，供后续同类问题检索。</p>
+              <el-form :model="finishForm" label-position="top">
+                <el-form-item label="根本原因">
+                  <el-input v-model="finishForm.rootCause" type="textarea" :rows="3"
+                            placeholder="例如：色标传感器镜面被薄膜遮挡"></el-input>
+                </el-form-item>
+                <el-form-item label="处理措施">
+                  <el-input v-model="finishForm.solution" type="textarea" :rows="3"
+                            placeholder="例如：停机断电后清洁传感器镜面，重新穿膜并做定位自检"></el-input>
+                </el-form-item>
+                <el-button type="primary" :loading="finishing" @click="doFinish">确认关单</el-button>
+              </el-form>
+            </div>
+
+            <div class="panel" v-if="ticket.status === 'CLOSED'">
+              <div class="section-label">处理结果</div>
+              <div class="result-block">
+                <div class="field-label">根本原因</div>
+                <p class="result-text">{{ ticket.rootCause || '—' }}</p>
+              </div>
+              <div class="result-block">
+                <div class="field-label">处理措施</div>
+                <p class="result-text">{{ ticket.solution || '—' }}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <el-empty v-else description="工单不存在或已被删除"></el-empty>
+      </section>
+
+      <!-- ---------- 知识库管理员：案例审核 ---------- -->
+      <section v-if="view === 'kbAdmin'" class="page">
+        <div class="stat-row">
+          <div class="stat stat-clickable" @click="openKbStat('PENDING')">
+            <div class="stat-num">{{ kbAdmin.pending }}</div>
+            <div class="stat-label">待审核</div>
+          </div>
+          <div class="stat stat-clickable" @click="openKbStat('PUBLISHED')">
+            <div class="stat-num">{{ kbAdmin.published }}</div>
+            <div class="stat-label">已发布</div>
+          </div>
+          <div class="stat stat-clickable" @click="openKbStat('REJECTED')">
+            <div class="stat-num">{{ kbAdmin.rejected }}</div>
+            <div class="stat-label">已驳回</div>
+          </div>
+          <div class="stat stat-clickable" @click="openKbStat('ARCHIVED')">
+            <div class="stat-num">{{ kbAdmin.archived }}</div>
+            <div class="stat-label">已下架</div>
+          </div>
+        </div>
+        <p class="drill-hint">点击状态卡片，按审核状态筛选下方案例。</p>
+
+        <div v-if="kbAdminError" class="error-box">
+          <span>案例列表加载失败：{{ kbAdminError }}</span>
+          <el-button link type="primary" @click="loadKbAdmin">重新加载</el-button>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div class="filter-row">
+              <el-select v-model="kbAdminFilter.status" placeholder="全部状态" clearable class="filter-select"
+                         @change="loadKbAdmin">
+                <el-option label="待审核" value="PENDING"></el-option>
+                <el-option label="已发布" value="PUBLISHED"></el-option>
+                <el-option label="已驳回" value="REJECTED"></el-option>
+                <el-option label="已下架" value="ARCHIVED"></el-option>
+              </el-select>
+              <el-select v-model="kbAdminFilter.model" placeholder="全部型号" clearable class="filter-select"
+                         @change="loadKbAdmin">
+                <el-option label="PX-450" value="PX-450"></el-option>
+                <el-option label="VL-320" value="VL-320"></el-option>
+                <el-option label="PX-600" value="PX-600"></el-option>
+                <el-option label="通用" value="通用"></el-option>
+              </el-select>
+              <el-button @click="loadKbAdmin">刷新</el-button>
+            </div>
+          </div>
+
+          <div v-loading="kbAdminLoading">
+            <div v-if="kbAdmin.list.length" class="kb-admin-list">
+              <div class="case-item" v-for="c in kbAdmin.list" :key="c.id">
+                <div class="case-head">
+                  <div>
+                    <span class="case-model">{{ c.deviceModel }}</span>
+                    <span class="case-status" :class="'case-' + c.status.toLowerCase()">{{ caseStatusText(c.status) }}</span>
+                  </div>
+                  <span class="case-source">来源 {{ c.sourceTicketNo || ('工单 #' + c.sourceTicketId) }} · {{ c.createTime }}</span>
+                </div>
+                <p class="case-line"><b>症状：</b>{{ c.symptom }}</p>
+                <p class="case-line"><b>根因：</b>{{ c.cause }}</p>
+                <p class="case-line"><b>措施：</b>{{ c.solution }}</p>
+                <p class="case-review" v-if="c.reviewedAt">
+                  审核人：{{ c.reviewerName || '知识库管理员' }} · {{ c.reviewedAt }}
+                  <span v-if="c.reviewNote"> · 备注：{{ c.reviewNote }}</span>
+                </p>
+                <div class="review-log" v-if="c.reviewLogs && c.reviewLogs.length">
+                  <div class="review-log-head">审核记录（{{ c.reviewLogs.length }}）</div>
+                  <div class="review-log-item" v-for="log in c.reviewLogs" :key="log.id">
+                    <div class="review-log-line">
+                      <span class="review-log-action" :class="'log-' + log.action.toLowerCase()">{{ reviewLogText(log) }}</span>
+                      <span class="review-log-flow">{{ caseStatusText(log.fromStatus) }} → {{ caseStatusText(log.toStatus) }}</span>
+                      <span class="review-log-meta">{{ log.reviewerName || '知识库管理员' }} · {{ fmtTime(log.createTime) }}</span>
+                    </div>
+                    <div class="review-log-note" v-if="log.note">{{ log.note }}</div>
+                  </div>
+                </div>
+                <div class="case-actions">
+                  <el-button v-if="c.status === 'PENDING'" type="primary" size="small"
+                             @click="doReview(c, 'PUBLISH')">通过并发布</el-button>
+                  <el-button v-if="c.status === 'PENDING'" type="danger" size="small"
+                             @click="doReview(c, 'REJECT')">驳回</el-button>
+                  <el-button v-if="c.status === 'PUBLISHED'" type="warning" size="small"
+                             @click="doReview(c, 'UNPUBLISH')">下架</el-button>
+                  <el-button v-if="c.status === 'REJECTED' || c.status === 'ARCHIVED'" type="primary" size="small"
+                             @click="doReview(c, 'PUBLISH')">重新发布</el-button>
+                </div>
+              </div>
+            </div>
+            <el-empty v-else description="当前筛选下没有案例" :image-size="64"></el-empty>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- 知识库 ---------- -->
+      <section v-if="view === 'kb'" class="page">
+        <div class="panel">
+          <div v-if="kbError" class="error-box">
+            <span>知识库加载失败：{{ kbError }}</span>
+            <el-button link type="primary" @click="loadKb">重新加载</el-button>
+          </div>
+          <div class="panel-head">
+            <div class="filter-row">
+              <el-select v-model="kbForm.model" placeholder="全部型号" clearable class="filter-select" @change="loadKb">
+                <el-option label="PX-450" value="PX-450"></el-option>
+                <el-option label="VL-320" value="VL-320"></el-option>
+                <el-option label="PX-600" value="PX-600"></el-option>
+              </el-select>
+              <el-input v-model="kbForm.keyword" placeholder="搜索资料内容，例如 传感器" clearable
+                        class="filter-input" @keyup.enter="loadKb"></el-input>
+              <el-button type="primary" @click="loadKb">检索</el-button>
+            </div>
+          </div>
+
+          <el-tabs v-model="kbTab">
+            <el-tab-pane label="设备手册" name="chunk">
+              <div v-loading="kbLoading">
+                <div class="kb-result-bar" v-if="kbList.length">
+                  <span>共检索到 <b>{{ kbList.length }}</b> 条资料片段</span>
+                  <span class="panel-note" v-if="kbForm.keyword">关键词「{{ kbForm.keyword }}」已在卡片内高亮</span>
+                </div>
+                <div v-if="kbList.length" class="kb-cards">
+                  <article class="kb-card" v-for="c in kbList" :key="c.id"
+                           :class="{ open: expandedChunkId === c.id }" @click="toggleChunk(c.id)">
+                    <header class="kb-card-head">
+                      <h3 class="kb-card-title" v-html="highlight(c.docTitle)"></h3>
+                      <span class="kb-chip">{{ c.deviceModel || '通用' }}</span>
+                      <span class="kb-chip" v-if="c.pageNo">第 {{ c.pageNo }} 页</span>
+                    </header>
+                    <p class="kb-card-text" v-html="highlight(c.content)"></p>
+                    <footer class="kb-card-foot">
+                      <span class="kb-toggle">{{ expandedChunkId === c.id ? '收起片段' : '展开全文' }}</span>
+                      <span class="kb-card-links">
+                        <button type="button" class="kb-link" @click.stop="openExternal('video', (c.deviceModel || '') + ' 包装机 维修')">外部视频</button>
+                        <button type="button" class="kb-link" @click.stop="openChunk(c)">查看原文</button>
+                      </span>
+                    </footer>
+                  </article>
+                </div>
+                <el-empty v-else description="没有匹配的资料，换个关键词试试" :image-size="64"></el-empty>
+              </div>
+            </el-tab-pane>
+
+            <el-tab-pane label="历史案例" name="case" v-if="isEngineer || isKbAdmin">
+              <div v-loading="kbLoading">
+                <div class="kb-result-bar" v-if="kbCases.length">
+                  <span>共 <b>{{ kbCases.length }}</b> 条已发布案例</span>
+                  <span class="panel-note">关单时沉淀，经知识库管理员审核后进入这里</span>
+                </div>
+                <div v-if="kbCases.length" class="kb-cards">
+                  <article class="kb-card kb-card-case" v-for="c in kbCases" :key="c.id">
+                    <header class="kb-card-head">
+                      <h3 class="kb-card-title" v-html="highlight(c.symptom)"></h3>
+                      <span class="kb-chip">{{ c.deviceModel || '通用' }}</span>
+                      <span class="kb-chip kb-chip-plain">{{ fmtTime(c.createTime) }}</span>
+                    </header>
+                    <div class="kb-case-row">
+                      <span class="kb-case-key">根因</span>
+                      <p v-html="highlight(c.cause)"></p>
+                    </div>
+                    <div class="kb-case-row">
+                      <span class="kb-case-key">措施</span>
+                      <p v-html="highlight(c.solution)"></p>
+                    </div>
+                  </article>
+                </div>
+                <el-empty v-else description="还没有沉淀的案例，工单关闭后会自动生成" :image-size="64"></el-empty>
+              </div>
+            </el-tab-pane>
+          </el-tabs>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 资料原文抽屉 -->
+  <el-drawer v-model="drawer.visible" title="资料原文" size="420px">
+    <div v-if="drawer.chunk">
+      <div class="drawer-title">{{ drawer.chunk.docTitle }}</div>
+      <div class="drawer-meta">
+        {{ drawer.chunk.deviceModel || '通用' }}<span v-if="drawer.chunk.pageNo"> · 第{{ drawer.chunk.pageNo }}页</span>
+      </div>
+      <p class="drawer-text">{{ drawer.chunk.content }}</p>
+    </div>
+  </el-drawer>
+  <!-- 右下角小助手：沿着地面小跑的小人，点开就能问知识库 -->
+  <div class="asst" :style="asstStyle" v-if="user && canUseAssistant">
+    <transition name="asst-fade">
+      <section class="asst-panel" v-if="assistant.open">
+        <header class="asst-head" @mousedown="asstDragStart($event, false)">
+          <div>
+            <div class="asst-title">知识库小助手</div>
+            <div class="asst-sub">只依据手册片段回答，答案带引用编号</div>
+          </div>
+          <button type="button" class="asst-close" @mousedown.stop @click="assistant.open = false">×</button>
+        </header>
+        <div class="asst-body">
+          <div class="asst-msg asst-msg-bot" v-if="!assistant.messages.length">
+            我是知识库小助手。可以问我“封口不牢怎么排查”“色标报警怎么处理”，
+            我会从设备手册里找依据，并标出引用片段。
+          </div>
+          <div v-for="(m, i) in assistant.messages" :key="i" class="asst-msg"
+               :class="m.role === 'user' ? 'asst-msg-user' : 'asst-msg-bot'">
+            <p class="asst-text">{{ m.text }}</p>
+            <p class="asst-note" v-if="m.note">{{ m.note }}</p>
+            <div v-if="m.refs && m.refs.length" class="asst-refs">
+              <button v-for="r in m.refs" :key="r.no" type="button" class="asst-ref" @click="openAssistantRef(r)">
+                [{{ r.no }}] {{ r.docTitle }}<span v-if="r.pageNo"> · 第{{ r.pageNo }}页</span>
+              </button>
+            </div>
+          </div>
+          <div class="asst-msg asst-msg-bot" v-if="assistant.sending">
+            <p class="asst-text asst-typing">正在检索手册并整理回答…</p>
+          </div>
+        </div>
+        <div class="asst-quick" v-if="!assistant.messages.length">
+          <button type="button" v-for="q in assistant.quick" :key="q"
+                  class="asst-quick-btn" @click="askAssistant(q)">{{ q }}</button>
+        </div>
+        <form class="asst-input" @submit.prevent="askAssistant()">
+          <input v-model="assistant.input" maxlength="200" placeholder="描述设备现象，例如：封口不牢，膜老是跑偏" />
+          <button type="submit" :disabled="assistant.sending || !assistant.input.trim()">发送</button>
+        </form>
+      </section>
+    </transition>
+    <button type="button" class="asst-dock" :class="{ 'asst-dock-open': assistant.open }"
+            @mousedown="asstDragStart($event, true)" :title="assistant.open ? '收起小助手（可拖动）' : '点我问问知识库（可拖动）'">
+      <span class="asst-track">
+        <svg class="asst-runner" viewBox="0 0 56 64" aria-hidden="true">
+          <ellipse class="asst-shadow" cx="28" cy="59" rx="13" ry="3.2"></ellipse>
+          <g class="asst-body-g">
+            <path class="asst-leg asst-leg-a" d="M24 41 L21 55"></path>
+            <path class="asst-leg asst-leg-b" d="M32 41 L35 55"></path>
+            <path class="asst-arm" d="M22 31 L13 37"></path>
+            <rect class="asst-torso" x="20" y="24" width="16" height="19" rx="6"></rect>
+            <circle class="asst-head" cx="28" cy="16" r="9"></circle>
+            <path class="asst-helmet" d="M18.5 14 A9.5 9.5 0 0 1 37.5 14 Z"></path>
+            <circle class="asst-eye" cx="32" cy="17" r="1.3"></circle>
+          </g>
+        </svg>
+      </span>
+      <span class="asst-tip">{{ assistant.open ? '收起' : '问我' }}</span>
+    </button>
+  </div>
+
+</div>
+
+<script src="vendor/vue.global.prod.js"></script>
+<script src="vendor/element-plus.full.min.js"></script>
+<script src="vendor/zh-cn.js"></script>
+<script src="vendor/echarts.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

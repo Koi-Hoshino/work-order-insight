@@ -1,0 +1,9 @@
+target/
+.idea/
+*.iml
+*.log
+out/
+application-local.yml
+uploads/
+.trae-html-share-packages/
+*.zip
